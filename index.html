@@ -1,0 +1,898 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>评分风向玫瑰图工具</title>
+  <style>
+    :root {
+      --bg: #f3f4f6;
+      --panel: #ffffff;
+      --text: #111827;
+      --muted: #6b7280;
+      --line: #d1d5db;
+      --line-strong: #9ca3af;
+      --accent: #2563eb;
+      --accent-soft: #dbeafe;
+      --gold: #f59e0b;
+      --danger: #dc2626;
+      --shadow: 0 18px 50px rgba(15, 23, 42, 0.14);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, "Microsoft YaHei", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-size: 17px;
+      background: var(--bg);
+      color: var(--text);
+    }
+    .shell {
+      min-height: 100vh;
+      display: grid;
+      grid-template-columns: minmax(600px, 1fr) minmax(360px, 420px);
+      gap: 20px;
+      padding: 20px;
+      align-items: start;
+      justify-content: center;
+    }
+    .preview-panel {
+      display: grid;
+      gap: 14px;
+      justify-items: start;
+    }
+    .artboard-wrap {
+      width: min(100%, 700px);
+      aspect-ratio: 3 / 4;
+      background: #fff;
+      border-radius: 16px;
+      box-shadow: var(--shadow);
+      overflow: hidden;
+      border: 1px solid rgba(15, 23, 42, 0.08);
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      user-select: none;
+      -webkit-user-drag: none;
+    }
+    .actions {
+      width: min(100%, 900px);
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+    }
+    .btn {
+      appearance: none;
+      border: 0;
+      background: var(--accent);
+      color: #fff;
+      padding: 12px 18px;
+      border-radius: 10px;
+      font: 600 15px/1.1 inherit;
+      cursor: pointer;
+      box-shadow: 0 8px 24px rgba(37, 99, 235, 0.26);
+    }
+    .btn.secondary {
+      background: #111827;
+      box-shadow: 0 8px 24px rgba(17, 24, 39, 0.18);
+    }
+    .status {
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.45;
+      flex: 1;
+      min-width: 240px;
+    }
+    .editor {
+      background: var(--panel);
+      border-radius: 16px;
+      border: 1px solid rgba(15, 23, 42, 0.08);
+      box-shadow: var(--shadow);
+      padding: 16px;
+      display: grid;
+      gap: 16px;
+      position: sticky;
+      top: 20px;
+    }
+    .editor h1 {
+      margin: 0;
+      font-size: 21px;
+      line-height: 1.25;
+    }
+    .editor p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.5;
+    }
+    .field { display: grid; gap: 8px; }
+    .field label {
+      font-size: 14px;
+      color: #374151;
+      font-weight: 600;
+    }
+    .split {
+      display: grid;
+      grid-template-columns: 1fr 1.2fr;
+      gap: 8px;
+    }
+    .stack { display: grid; gap: 8px; }
+    input[type="text"] {
+      width: 100%;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 11px 12px;
+      font: inherit;
+      color: var(--text);
+      background: #fff;
+      outline: none;
+    }
+    input[type="text"]:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
+    }
+    .upload {
+      border: 1px dashed var(--line-strong);
+      border-radius: 12px;
+      padding: 14px;
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.5;
+      background: linear-gradient(180deg, #fff, #fafafa);
+    }
+    .upload strong { color: var(--text); }
+    .rating-list { display: grid; gap: 10px; }
+    .rating-row {
+      display: grid;
+      grid-template-columns: 64px 1fr auto;
+      gap: 10px;
+      align-items: center;
+    }
+    .rating-row .name {
+      font-size: 14px;
+      color: #374151;
+      font-weight: 600;
+    }
+    .stars {
+      display: inline-flex;
+      gap: 4px;
+      align-items: center;
+      min-height: 28px;
+      justify-content: flex-start;
+    }
+    .star-btn {
+      position: relative;
+      width: 24px;
+      height: 24px;
+      display: inline-grid;
+      place-items: center;
+      flex: 0 0 24px;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      cursor: pointer;
+    }
+    .star-btn::before,
+    .star-btn::after {
+      content: "★";
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      font-size: 26px;
+      line-height: 1;
+    }
+    .star-btn::before { color: #d1d5db; }
+    .star-btn::after {
+      color: var(--gold);
+      width: var(--fill, 0%);
+      overflow: hidden;
+    }
+    .value {
+      min-width: 40px;
+      text-align: right;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+      font-size: 14px;
+    }
+    .hint {
+      font-size: 13px;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+    .required::after {
+      content: " *";
+      color: var(--danger);
+    }
+    @media (max-width: 920px) {
+      .shell {
+        grid-template-columns: 1fr;
+        gap: 14px;
+        padding: 12px;
+      }
+      .preview-panel { justify-items: stretch; }
+      .artboard-wrap {
+        width: 100%;
+        max-width: 100%;
+      }
+      .actions {
+        width: 100%;
+        flex-direction: column;
+        align-items: stretch;
+      }
+      .btn { width: 100%; }
+      .status {
+        min-width: 0;
+        width: 100%;
+      }
+      .editor { padding: 14px; }
+      .split { grid-template-columns: 1fr; }
+      .rating-row {
+        grid-template-columns: 58px 1fr 46px;
+        gap: 8px;
+      }
+      .rating-row .name,
+      .value { font-size: 13px; }
+      .star-btn {
+        width: 24px;
+        height: 24px;
+        flex-basis: 24px;
+      }
+      .star-btn::before,
+      .star-btn::after { font-size: 24px; }
+    }
+    @media (max-width: 1080px) {
+      .shell { grid-template-columns: 1fr; }
+      .editor { position: static; }
+    }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <section class="preview-panel">
+      <div class="artboard-wrap">
+        <canvas id="poster" width="1500" height="2000"></canvas>
+      </div>
+      <div class="actions">
+        <button class="btn" id="exportBtn" type="button">导出 PNG</button>
+        <button class="btn secondary" id="pickBtn" type="button">上传照片</button>
+        <div class="status" id="status">点击或拖拽左上照片框上传 1:1 图片。右侧填写后，中心会自动计算总分。</div>
+      </div>
+    </section>
+
+    <aside class="editor">
+      <div>
+        <h1>评分输入</h1>
+        <p>左侧小词条可空，右侧大词条必填。每个维度按 0-10 分计算，半颗星记 1 分。</p>
+      </div>
+
+      <div class="field">
+        <label>风格流派</label>
+        <div class="split">
+          <input id="styleSmall" type="text" list="smallStyles" placeholder="小词条，如 民谣 / 流行" />
+          <input id="styleBig" type="text" list="bigStyles" placeholder="大词条，如 摇滚 / 朋克 / 民谣" />
+        </div>
+      </div>
+
+      <div class="field">
+        <label class="required">语言文化</label>
+        <input id="culture" type="text" list="cultureList" placeholder="如 中国 / 美国 / 日本 / 韩国" />
+      </div>
+
+      <div class="stack">
+        <div class="field">
+          <label>专辑名称</label>
+          <input id="albumName" type="text" placeholder="填写专辑名称" />
+        </div>
+        <div class="field">
+          <label>创作者</label>
+          <input id="creator" type="text" placeholder="填写创作者" />
+        </div>
+      </div>
+
+      <div class="rating-list" id="ratingList"></div>
+
+      <div class="upload" id="uploadBox">
+        <strong>照片</strong>：把本地 1:1 图片拖到左侧画布的照片框里，或点“上传照片”选择文件。
+      </div>
+      <div class="hint">
+        导出时会检查大词条、语言文化和六个维度是否都已填写；未填的维度会提示，不会导出空图。
+      </div>
+    </aside>
+  </main>
+
+  <input id="fileInput" type="file" accept="image/*" hidden />
+
+  <datalist id="smallStyles">
+    <option value="民谣"></option>
+    <option value="流行"></option>
+  </datalist>
+  <datalist id="bigStyles">
+    <option value="摇滚"></option>
+    <option value="朋克"></option>
+    <option value="民谣"></option>
+  </datalist>
+  <datalist id="cultureList">
+    <option value="中国"></option>
+    <option value="美国"></option>
+    <option value="日本"></option>
+    <option value="韩国"></option>
+  </datalist>
+
+  <script>
+    const canvas = document.getElementById('poster');
+    const ctx = canvas.getContext('2d');
+    const fileInput = document.getElementById('fileInput');
+    const pickBtn = document.getElementById('pickBtn');
+    const exportBtn = document.getElementById('exportBtn');
+    const statusEl = document.getElementById('status');
+    const uploadBox = document.getElementById('uploadBox');
+    const ratingList = document.getElementById('ratingList');
+
+    const fields = [
+      { key: 'lyrics', label: '作词' },
+      { key: 'compose', label: '作曲' },
+      { key: 'perform', label: '表演' },
+      { key: 'voice', label: '声音' },
+      { key: 'vision', label: '愿景' },
+      { key: 'context', label: '语境' },
+    ];
+
+    const state = {
+      photo: null,
+      photoName: '',
+      photoRatioWarning: false,
+      styleSmall: '',
+      styleBig: '',
+      culture: '',
+      albumName: '',
+      creator: '',
+      exporting: false,
+      ratings: { lyrics: 0, compose: 0, perform: 0, voice: 0, vision: 0, context: 0 },
+    };
+
+    const baseWeights = {
+      rock: { lyrics: 12, compose: 21, perform: 18, voice: 19 },
+      punk: { lyrics: 18, compose: 24, perform: 18, voice: 14 },
+      folk: { lyrics: 23, compose: 21, perform: 13, voice: 13 },
+    };
+    const smallWeights = {
+      folk: { lyrics: 3, voice: -3 },
+      pop: { compose: 3, voice: -3 },
+    };
+    const cultureWeights = {
+      japan: { compose: 1, voice: -1 },
+      korea: { lyrics: -1, context: 1 },
+    };
+
+    function normalize(text) {
+      return String(text || '').toLowerCase().replace(/[\s·、,，.。/_-]/g, '');
+    }
+
+    function detectStyleBig(text) {
+      const value = normalize(text);
+      if (!value) return null;
+      if (value.includes('摇滚') || value.includes('rock')) return 'rock';
+      if (value.includes('朋克') || value.includes('punk')) return 'punk';
+      if (value.includes('民谣') || value.includes('folk')) return 'folk';
+      return null;
+    }
+
+    function detectStyleSmall(text) {
+      const value = normalize(text);
+      if (!value) return null;
+      if (value.includes('民谣') || value.includes('folk')) return 'folk';
+      if (value.includes('流行') || value.includes('pop')) return 'pop';
+      return null;
+    }
+
+    function detectCulture(text) {
+      const value = normalize(text);
+      if (!value) return null;
+      if (value.includes('日本') || value.includes('japan')) return 'japan';
+      if (value.includes('韩国') || value.includes('korea')) return 'korea';
+      return null;
+    }
+
+    function getWeights() {
+      const weights = { lyrics: 0, compose: 0, perform: 0, voice: 0, vision: 15, context: 15 };
+      const big = detectStyleBig(state.styleBig);
+      const small = detectStyleSmall(state.styleSmall);
+      const culture = detectCulture(state.culture);
+
+      if (big && baseWeights[big]) {
+        Object.assign(weights, baseWeights[big]);
+        weights.vision = 15;
+        weights.context = 15;
+      }
+      if (small && smallWeights[small]) {
+        for (const key of Object.keys(smallWeights[small])) {
+          weights[key] += smallWeights[small][key];
+        }
+      }
+      if (culture && cultureWeights[culture]) {
+        for (const key of Object.keys(cultureWeights[culture])) {
+          weights[key] += cultureWeights[culture][key];
+        }
+      }
+      return weights;
+    }
+
+    function getTotalScore() {
+      const weights = getWeights();
+      let sum = 0;
+      for (const field of fields) {
+        sum += (state.ratings[field.key] || 0) * (weights[field.key] || 0) / 10;
+      }
+      return sum;
+    }
+
+    function drawStar(ctx, cx, cy, outer, inner, fill, stroke) {
+      const spikes = 5;
+      const step = Math.PI / spikes;
+      let rot = -Math.PI / 2;
+      ctx.beginPath();
+      for (let i = 0; i < spikes; i++) {
+        const ox = cx + Math.cos(rot) * outer;
+        const oy = cy + Math.sin(rot) * outer;
+        if (i === 0) ctx.moveTo(ox, oy);
+        else ctx.lineTo(ox, oy);
+        rot += step;
+        ctx.lineTo(cx + Math.cos(rot) * inner, cy + Math.sin(rot) * inner);
+        rot += step;
+      }
+      ctx.closePath();
+      if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+      if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 1.2; ctx.stroke(); }
+    }
+
+    function roundRectPath(ctx, x, y, w, h, r) {
+      const radius = Math.min(r, w / 2, h / 2);
+      ctx.beginPath();
+      ctx.moveTo(x + radius, y);
+      ctx.lineTo(x + w - radius, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+      ctx.lineTo(x + w, y + h - radius);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+      ctx.lineTo(x + radius, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+      ctx.lineTo(x, y + radius);
+      ctx.quadraticCurveTo(x, y, x + radius, y);
+      ctx.closePath();
+    }
+
+    function drawImageCover(ctx, img, x, y, w, h) {
+      const scale = Math.max(w / img.width, h / img.height);
+      const sw = w / scale;
+      const sh = h / scale;
+      const sx = (img.width - sw) / 2;
+      const sy = (img.height - sh) / 2;
+      ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
+    }
+
+    function fitText(ctx, text, maxWidth, startSize, minSize, weight = 600) {
+      let size = startSize;
+      while (size > minSize) {
+        ctx.font = `${weight} ${size}px "Microsoft YaHei", system-ui, sans-serif`;
+        if (ctx.measureText(text).width <= maxWidth) return size;
+        size--;
+      }
+      return minSize;
+    }
+
+    function drawLabelValueLine(ctx, label, value, x, y, width, options = {}) {
+      const labelSize = options.labelSize || 28;
+      const valueSize = options.valueSize || 30;
+      const valueWeight = options.valueWeight || 500;
+      const labelValueGap = options.labelValueGap || 44;
+      const baselineGap = options.baselineGap || 18;
+      ctx.fillStyle = options.muted || '#6b7280';
+      ctx.font = `600 ${labelSize}px "Microsoft YaHei", system-ui, sans-serif`;
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillText(label, x, y);
+      const valueY = y + labelValueGap;
+      if (value) {
+        const size = fitText(ctx, value, width, valueSize, 18, valueWeight);
+        ctx.fillStyle = options.color || '#111827';
+        ctx.font = `${valueWeight} ${size}px "Microsoft YaHei", system-ui, sans-serif`;
+        ctx.fillText(value, x, valueY);
+      } else if (options.placeholder) {
+        ctx.fillStyle = 'rgba(156,163,175,0.85)';
+        ctx.font = `500 ${valueSize}px "Microsoft YaHei", system-ui, sans-serif`;
+        ctx.fillText(options.placeholder, x, valueY);
+      }
+      ctx.strokeStyle = 'rgba(107,114,128,0.26)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(x, valueY + baselineGap);
+      ctx.lineTo(x + width, valueY + baselineGap);
+      ctx.stroke();
+    }
+
+    function drawStarRow(ctx, x, y, rating, width, color = '#f59e0b') {
+      const starGap = 10;
+      const starSize = 28;
+      const totalWidth = 5 * starSize + 4 * starGap;
+      const startX = x + Math.max(0, width - totalWidth);
+      for (let i = 0; i < 5; i++) {
+        const cx = startX + i * (starSize + starGap) + starSize / 2;
+        const cy = y;
+        const level = Math.max(0, Math.min(2, rating - i * 2));
+        drawStar(ctx, cx, cy, 11, 5.2, '#d1d5db', '#cbd5e1');
+        if (level >= 2) {
+          drawStar(ctx, cx, cy, 11, 5.2, color, color);
+        } else if (level === 1) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(cx - 11, cy - 11, 11, 22);
+          ctx.clip();
+          drawStar(ctx, cx, cy, 11, 5.2, color, color);
+          ctx.restore();
+        }
+      }
+    }
+
+    function hexPoint(cx, cy, radius, angle) {
+      return { x: cx + Math.cos(angle) * radius, y: cy + Math.sin(angle) * radius };
+    }
+
+    function drawRadar(ctx, cx, cy, radius, values, labels) {
+      const angles = [-Math.PI / 2, -Math.PI / 6, Math.PI / 6, Math.PI / 2, (5 * Math.PI) / 6, (7 * Math.PI) / 6];
+      const steps = 10;
+      ctx.save();
+      ctx.lineWidth = 1;
+      for (let step = 1; step <= steps; step++) {
+        const r = radius * step / steps;
+        ctx.beginPath();
+        angles.forEach((angle, index) => {
+          const p = hexPoint(cx, cy, r, angle);
+          if (index === 0) ctx.moveTo(p.x, p.y);
+          else ctx.lineTo(p.x, p.y);
+        });
+        ctx.closePath();
+        ctx.strokeStyle = step === steps ? 'rgba(107,114,128,0.28)' : 'rgba(107,114,128,0.14)';
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      values.forEach((value, index) => {
+        const p = hexPoint(cx, cy, radius * Math.max(0, Math.min(10, value)) / 10, angles[index]);
+        if (index === 0) ctx.moveTo(p.x, p.y);
+        else ctx.lineTo(p.x, p.y);
+      });
+      ctx.closePath();
+      ctx.fillStyle = '#f7c6d8';
+      ctx.fill();
+      ctx.beginPath();
+      angles.forEach((angle, index) => {
+        const p = hexPoint(cx, cy, radius, angle);
+        if (index === 0) ctx.moveTo(p.x, p.y);
+        else ctx.lineTo(p.x, p.y);
+      });
+      ctx.closePath();
+      ctx.strokeStyle = 'rgba(107,114,128,0.26)';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      ctx.beginPath();
+      values.forEach((value, index) => {
+        const p = hexPoint(cx, cy, radius * Math.max(0, Math.min(10, value)) / 10, angles[index]);
+        if (index === 0) ctx.moveTo(p.x, p.y);
+        else ctx.lineTo(p.x, p.y);
+      });
+      ctx.closePath();
+      ctx.strokeStyle = '#f08fb0';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      ctx.fillStyle = '#1f2937';
+      ctx.font = '600 24px "Microsoft YaHei", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      labels.forEach((label, index) => {
+        const p = hexPoint(cx, cy, radius + 62, angles[index]);
+        ctx.fillText(label, p.x, p.y);
+      });
+      ctx.fillStyle = '#111827';
+      ctx.font = '700 58px "Inter", "Microsoft YaHei", system-ui, sans-serif';
+      ctx.fillText((getTotalScore() / 10).toFixed(1), cx, cy - 12);
+      ctx.font = '600 22px "Microsoft YaHei", system-ui, sans-serif';
+      ctx.fillStyle = '#6b7280';
+      ctx.fillText('十分制得分', cx, cy + 36);
+      ctx.restore();
+    }
+
+    function drawPoster() {
+      const W = canvas.width;
+      const H = canvas.height;
+      ctx.clearRect(0, 0, W, H);
+      ctx.fillStyle = '#fafafa';
+      ctx.fillRect(0, 0, W, H);
+
+      const margin = 72;
+      const photoSize = 580;
+      const photoX = margin;
+      const photoY = margin;
+      const topInfoX = 774;
+      const topInfoW = W - topInfoX - margin;
+      const rowRightW = topInfoW - 6;
+
+      if (!state.exporting) {
+        ctx.fillStyle = '#0f172a';
+        ctx.font = '700 40px "Microsoft YaHei", system-ui, sans-serif';
+        ctx.fillText('评分风向玫瑰图', margin, 38);
+        ctx.fillStyle = '#6b7280';
+        ctx.font = '500 20px "Microsoft YaHei", system-ui, sans-serif';
+        ctx.fillText('左上上传 1:1 照片，右上填写风格与星级，底部自动生成六边形图。', margin, 64);
+      }
+
+      roundRectPath(ctx, photoX, photoY, photoSize, photoSize, 20);
+      ctx.fillStyle = '#f8fafc';
+      ctx.fill();
+      ctx.strokeStyle = state.hoverPhoto ? '#2563eb' : '#cbd5e1';
+      ctx.lineWidth = state.hoverPhoto ? 3 : 1.6;
+      ctx.setLineDash(state.hoverPhoto ? [10, 8] : [12, 8]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      if (state.photo) {
+        ctx.save();
+        roundRectPath(ctx, photoX + 2, photoY + 2, photoSize - 4, photoSize - 4, 18);
+        ctx.clip();
+        drawImageCover(ctx, state.photo, photoX + 2, photoY + 2, photoSize - 4, photoSize - 4);
+        ctx.restore();
+      } else {
+        ctx.fillStyle = '#9ca3af';
+        ctx.font = '600 26px "Microsoft YaHei", system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('拖入或点击上传', photoX + photoSize / 2, photoY + 176);
+        ctx.font = '500 20px "Microsoft YaHei", system-ui, sans-serif';
+        ctx.fillText('本地 1:1 图片', photoX + photoSize / 2, photoY + 214);
+      }
+
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+      const small = state.styleSmall.trim();
+      const big = state.styleBig.trim();
+      const culture = state.culture.trim();
+      const albumName = state.albumName.trim();
+      const creator = state.creator.trim();
+
+      drawLabelValueLine(ctx, '风格流派', `${small}${big}` || '未填写', topInfoX, 128, rowRightW, {
+        labelSize: 28,
+        valueSize: 30,
+        valueWeight: 500,
+        labelValueGap: 44,
+        placeholder: '未填写',
+      });
+
+      drawLabelValueLine(ctx, '语言文化', culture || '未填写', topInfoX, 242, rowRightW, {
+        labelSize: 28,
+        valueSize: 30,
+        valueWeight: 500,
+        labelValueGap: 44,
+        placeholder: '未填写',
+      });
+
+      const rowBaseY = 358;
+      const rowStep = 62;
+      fields.forEach((field, index) => {
+        const y = rowBaseY + index * rowStep;
+        ctx.fillStyle = '#374151';
+        ctx.font = '600 26px "Microsoft YaHei", system-ui, sans-serif';
+        ctx.fillText(field.label, topInfoX, y);
+        ctx.strokeStyle = 'rgba(107,114,128,0.18)';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.moveTo(topInfoX, y + 16);
+        ctx.lineTo(topInfoX + rowRightW, y + 16);
+        ctx.stroke();
+        drawStarRow(ctx, topInfoX, y + 4, state.ratings[field.key] || 0, rowRightW);
+      });
+
+      const radarCx = W / 2;
+      const radarCy = 1360;
+      const radarRadius = 360;
+      const values = fields.map((field) => state.ratings[field.key] || 0);
+      drawRadar(ctx, radarCx, radarCy, radarRadius, values, fields.map((f) => f.label));
+
+      ctx.fillStyle = '#374151';
+      ctx.font = '700 34px "Microsoft YaHei", system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillText(albumName || '', photoX, photoY + photoSize + 48);
+      ctx.font = '500 26px "Microsoft YaHei", system-ui, sans-serif';
+      ctx.fillText(creator || '', photoX, photoY + photoSize + 100);
+      ctx.strokeStyle = 'rgba(107,114,128,0.26)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(photoX, photoY + photoSize + 58);
+      ctx.lineTo(photoX + photoSize, photoY + photoSize + 58);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(photoX, photoY + photoSize + 112);
+      ctx.lineTo(photoX + photoSize, photoY + photoSize + 112);
+      ctx.stroke();
+
+      ctx.fillStyle = '#9ca3af';
+      ctx.font = '500 20px "Microsoft YaHei", system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillText('权重规则：摇滚 / 朋克 / 民谣 + 小词条 + 语言文化后，按六项加总。', margin, 1910);
+
+      if (state.photoName) {
+        ctx.fillStyle = '#6b7280';
+        ctx.font = '500 18px "Microsoft YaHei", system-ui, sans-serif';
+        ctx.fillText(`照片：${state.photoName}${state.photoRatioWarning ? '（非 1:1，已自动裁切）' : ''}`, margin, 1940);
+      }
+    }
+
+    function renderRatingControls() {
+      ratingList.innerHTML = '';
+      fields.forEach((field) => {
+        const row = document.createElement('div');
+        row.className = 'rating-row';
+        row.innerHTML = `
+          <div class="name">${field.label}</div>
+          <div class="stars" data-key="${field.key}" aria-label="${field.label} 评分"></div>
+          <div class="value" data-value="${field.key}">0 / 10</div>
+        `;
+        const stars = row.querySelector('.stars');
+        for (let i = 0; i < 5; i++) {
+          const btn = document.createElement('button');
+          btn.className = 'star-btn';
+          btn.type = 'button';
+          btn.dataset.index = String(i);
+          stars.appendChild(btn);
+        }
+        stars.addEventListener('click', (event) => {
+          const btn = event.target.closest('.star-btn');
+          if (!btn) return;
+          const rect = btn.getBoundingClientRect();
+          const half = (event.clientX - rect.left) < rect.width / 2 ? 1 : 2;
+          const index = Number(btn.dataset.index || 0);
+          state.ratings[field.key] = Math.max(1, Math.min(10, index * 2 + half));
+          syncRatings();
+        });
+        ratingList.appendChild(row);
+      });
+      syncRatings();
+    }
+
+    function syncRatings() {
+      fields.forEach((field) => {
+        const stars = document.querySelector(`.stars[data-key="${field.key}"]`);
+        const value = document.querySelector(`.value[data-value="${field.key}"]`);
+        const rating = state.ratings[field.key] || 0;
+        [...stars.children].forEach((star, index) => {
+          const level = rating - index * 2;
+          star.style.setProperty('--fill', level >= 2 ? '100%' : level === 1 ? '50%' : '0%');
+        });
+        value.textContent = `${rating} / 10`;
+      });
+      updateStatus();
+      drawPoster();
+    }
+
+    function updateStatus(extra) {
+      const weights = getWeights();
+      const total = (getTotalScore() / 10).toFixed(1);
+      const missing = [];
+      if (!state.styleBig.trim()) missing.push('大词条');
+      if (!state.culture.trim()) missing.push('语言文化');
+      for (const field of fields) {
+        if (!state.ratings[field.key]) missing.push(field.label);
+      }
+      const parts = [`当前总分：${total}`, `有效权重：${fields.map((f) => `${f.label}${weights[f.key] || 0}%`).join('、')}`];
+      if (missing.length) parts.push(`未完成：${missing.join('、')}`);
+      if (state.photoName) parts.push(`照片：${state.photoName}`);
+      if (extra) parts.push(extra);
+      statusEl.textContent = parts.join(' · ');
+    }
+
+    function syncInputs() {
+      state.styleSmall = document.getElementById('styleSmall').value;
+      state.styleBig = document.getElementById('styleBig').value;
+      state.culture = document.getElementById('culture').value;
+      state.albumName = document.getElementById('albumName').value;
+      state.creator = document.getElementById('creator').value;
+      syncRatings();
+    }
+
+    function validateForExport() {
+      const missing = [];
+      if (!state.photo) missing.push('照片');
+      if (!state.styleBig.trim()) missing.push('大词条');
+      if (!state.culture.trim()) missing.push('语言文化');
+      for (const field of fields) {
+        if (!state.ratings[field.key]) missing.push(field.label);
+      }
+      return missing;
+    }
+
+    function loadPhoto(file) {
+      if (!file || !file.type.startsWith('image/')) {
+        statusEl.textContent = '请选择图片文件。';
+        return;
+      }
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        state.photo = img;
+        state.photoName = file.name;
+        state.photoRatioWarning = Math.abs(img.width - img.height) > Math.max(img.width, img.height) * 0.02;
+        URL.revokeObjectURL(url);
+        drawPoster();
+        updateStatus(state.photoRatioWarning ? '已自动裁切为方形' : '图片已载入');
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        statusEl.textContent = '图片加载失败。';
+      };
+      img.src = url;
+    }
+
+    function exportPoster() {
+      const missing = validateForExport();
+      if (missing.length) {
+        const message = `请先补全：${missing.join('、')}`;
+        statusEl.textContent = message;
+        alert(message);
+        return;
+      }
+      state.exporting = true;
+      drawPoster();
+      const url = canvas.toDataURL('image/png');
+      state.exporting = false;
+      drawPoster();
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `评分风向玫瑰图-${Date.now()}.png`;
+      a.click();
+    }
+
+    document.getElementById('styleSmall').addEventListener('input', syncInputs);
+    document.getElementById('styleBig').addEventListener('input', syncInputs);
+    document.getElementById('culture').addEventListener('input', syncInputs);
+    document.getElementById('albumName').addEventListener('input', syncInputs);
+    document.getElementById('creator').addEventListener('input', syncInputs);
+    pickBtn.addEventListener('click', () => fileInput.click());
+    uploadBox.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', () => loadPhoto(fileInput.files[0]));
+    exportBtn.addEventListener('click', exportPoster);
+
+    canvas.addEventListener('click', (event) => {
+      const rect = canvas.getBoundingClientRect();
+      const scaleX = canvas.width / rect.width;
+      const scaleY = canvas.height / rect.height;
+      const x = (event.clientX - rect.left) * scaleX;
+      const y = (event.clientY - rect.top) * scaleY;
+      const photoArea = { x: 72, y: 72, w: 580, h: 580 };
+      const inside = x >= photoArea.x && x <= photoArea.x + photoArea.w && y >= photoArea.y && y <= photoArea.y + photoArea.h;
+      if (inside) fileInput.click();
+    });
+
+    canvas.addEventListener('dragover', (event) => {
+      event.preventDefault();
+      state.hoverPhoto = true;
+      drawPoster();
+    });
+    canvas.addEventListener('dragleave', () => {
+      state.hoverPhoto = false;
+      drawPoster();
+    });
+    canvas.addEventListener('drop', (event) => {
+      event.preventDefault();
+      state.hoverPhoto = false;
+      drawPoster();
+      const file = event.dataTransfer.files && event.dataTransfer.files[0];
+      if (file) loadPhoto(file);
+    });
+
+    renderRatingControls();
+    drawPoster();
+    updateStatus('等待填写。');
+  </script>
+</body>
+</html>
